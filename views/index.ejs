@@ -1,0 +1,56 @@
+<%- include('partials/header.ejs') -%>
+
+<div class="container">
+  <h1 class="mb-4 fw-bold">
+    <i class="bi bi-collection-play me-2"></i>Movie Gallery
+  </h1>
+
+  <!-- Search Bar -->
+  <form method="GET" action="/" class="mb-4">
+    <div class="input-group">
+      <input type="text" name="search" class="form-control" placeholder="Search movies..." value="<%= search %>">
+      <button class="btn btn-primary" type="submit">
+        <i class="bi bi-search"></i> Search
+      </button>
+      <% if (search) { %>
+        <a href="/" class="btn btn-outline-secondary">
+          <i class="bi bi-x-lg"></i> Clear
+        </a>
+      <% } %>
+    </div>
+  </form>
+
+  <% if (movies.length === 0) { %>
+    <div class="text-center py-5">
+      <i class="bi bi-film text-muted" style="font-size: 4rem;"></i>
+      <p class="text-muted mt-3">No movies uploaded yet. Check back soon!</p>
+    </div>
+  <% } else { %>
+    <div class="row g-4">
+      <% movies.forEach(movie => { %>
+        <div class="col-md-4 col-lg-3">
+          <div class="card movie-card h-100">
+            <% if (movie.poster_filename) { %>
+              <img src="/uploads/posters/<%= movie.poster_filename %>" class="card-img-top movie-poster" alt="<%= movie.title %>">
+            <% } else { %>
+              <div class="card-img-top movie-poster d-flex align-items-center justify-content-center bg-secondary">
+                <i class="bi bi-film text-white" style="font-size: 3rem;"></i>
+              </div>
+            <% } %>
+            <div class="card-body">
+              <h5 class="card-title text-truncate"><%= movie.title %></h5>
+              <% if (movie.description) { %>
+                <p class="card-text text-muted small"><%= movie.description.substring(0, 80) %><% if (movie.description.length > 80) { %>...<% } %></p>
+              <% } %>
+              <a href="/movie/<%= movie.id %>" class="btn btn-primary btn-sm w-100">
+                <i class="bi bi-eye me-1"></i> View Movie
+              </a>
+            </div>
+          </div>
+        </div>
+      <% }); %>
+    </div>
+  <% } %>
+</div>
+
+<%- include('partials/footer.ejs') -%>
