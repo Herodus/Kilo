@@ -52,15 +52,12 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 3000 * 1024 * 1024 }, // 3GB
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB for poster only
   fileFilter: (req, file, cb) => {
-    const allowedVideo = /mp4|webm|ogg|mov|avi|mkv/;
     const allowedImage = /jpg|jpeg|png|gif|webp/;
     const ext = path.extname(file.originalname).toLowerCase().slice(1);
 
     if (file.fieldname === 'poster' && allowedImage.test(ext)) {
-      cb(null, true);
-    } else if (file.fieldname === 'video' && allowedVideo.test(ext)) {
       cb(null, true);
     } else {
       cb(new Error('Invalid file type'));
@@ -149,24 +146,19 @@ app.get('/admin/dashboard', requireAdmin, async (req, res) => {
 });
 
 // Upload movie
-app.post('/admin/upload', requireAdmin, upload.fields([
-  { name: 'video', maxCount: 1 },
-  { name: 'poster', maxCount: 1 }
-]), async (req, res) => {
-  const { title, description } = req.body;
-  const videoFile = req.files['video'];
-  const posterFile = req.files['poster'];
+app.post('/admin/upload', requireAdmin, upload.single('poster'), async (req, res) => {
+  const { title, description, videoUrl } = req.body;
+  const posterFile = req.file;
 
-  if (!title || !videoFile) {
-    return res.status(400).send('Title and video file are required');
+  if (!title || !videoUrl) {
+    return res.status(400).send('Title and video URL are required');
   }
 
-  const filename = videoFile[0].filename;
-  const posterFilename = posterFile ? posterFile[0].filename : null;
+  const posterFilename = posterFile ? posterFile.filename : null;
 
   execute(
-    'INSERT INTO movies (title, description, filename, poster_filename) VALUES (?, ?, ?, ?)',
-    [title, description || '', filename, posterFilename]
+    'INSERT INTO movies (title, description, video_url, poster_filename) VALUES (?, ?, ?, ?)',
+    [title, description || '', videoUrl.trim(), posterFilename]
   );
 
   res.redirect('/admin/dashboard');
@@ -180,10 +172,7 @@ app.post('/admin/delete/:id', requireAdmin, async (req, res) => {
   if (movies.length > 0) {
     const movie = movies[0];
     
-    // Delete files
-    const videoPath = path.join(__dirname, 'uploads', movie.filename);
-    if (fs.existsSync(videoPath)) fs.unlinkSync(videoPath);
-
+    // Delete poster file if exists
     if (movie.poster_filename) {
       const posterPath = path.join(__dirname, 'uploads', 'posters', movie.poster_filename);
       if (fs.existsSync(posterPath)) fs.unlinkSync(posterPath);

@@ -22,11 +22,25 @@ async function initDB() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       title TEXT NOT NULL,
       description TEXT,
-      filename TEXT NOT NULL,
+      video_url TEXT,
       poster_filename TEXT,
       uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
+
+  // Migrate old 'filename' column to 'video_url' if it exists
+  try {
+    db.run(`ALTER TABLE movies ADD COLUMN video_url TEXT`);
+    db.run(`UPDATE movies SET video_url = filename WHERE filename IS NOT NULL`);
+  } catch (e) {
+    // Column already exists
+  }
+  try {
+    db.run(`ALTER TABLE movies DROP COLUMN filename`);
+  } catch (e) {
+    // Column doesn't exist
+  }
+  saveDB();
 
   db.run(`
     CREATE TABLE IF NOT EXISTS comments (
