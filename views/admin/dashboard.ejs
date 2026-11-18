@@ -16,7 +16,8 @@
       <h5 class="mb-0"><i class="bi bi-cloud-upload me-2"></i>Add New Movie</h5>
     </div>
     <div class="card-body">
-      <form action="/admin/upload" method="POST" enctype="multipart/form-data">
+      <form id="addMovieForm" enctype="multipart/form-data">
+        <div id="addMovieAlert"></div>
         <div class="row g-3">
           <div class="col-md-6">
             <label for="title" class="form-label">Movie Title *</label>
@@ -37,7 +38,7 @@
             <small class="text-muted">JPG, PNG, GIF, WEBP (max 5MB, optional)</small>
           </div>
           <div class="col-12">
-            <button type="submit" class="btn btn-primary">
+            <button type="submit" class="btn btn-primary" id="addMovieBtn">
               <i class="bi bi-plus-lg me-1"></i> Add Movie
             </button>
           </div>

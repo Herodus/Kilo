@@ -83,4 +83,51 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     });
   });
+
+  // Add Movie form - submit via AJAX without leaving the page
+  const addMovieForm = document.getElementById('addMovieForm');
+  if (addMovieForm) {
+    addMovieForm.addEventListener('submit', function(e) {
+      e.preventDefault();
+      
+      const title = document.getElementById('title').value.trim();
+      const videoUrl = document.getElementById('videoUrl').value.trim();
+      const alertDiv = document.getElementById('addMovieAlert');
+      const btn = document.getElementById('addMovieBtn');
+
+      if (!title || !videoUrl) {
+        alertDiv.innerHTML = '<div class="alert alert-danger alert-dismissible fade show"><i class="bi bi-exclamation-triangle me-1"></i>Title and Video URL are required.<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Adding...';
+      alertDiv.innerHTML = '';
+
+      const formData = new FormData(addMovieForm);
+
+      fetch('/admin/upload', {
+        method: 'POST',
+        body: formData
+      })
+      .then(response => {
+        if (response.redirected) {
+          window.location.reload();
+        } else if (response.ok) {
+          alertDiv.innerHTML = '<div class="alert alert-success alert-dismissible fade show"><i class="bi bi-check-circle me-1"></i>Movie added successfully!<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>';
+          addMovieForm.reset();
+          setTimeout(() => window.location.reload(), 1000);
+        } else {
+          return response.text().then(text => { throw new Error(text); });
+        }
+      })
+      .catch(error => {
+        alertDiv.innerHTML = '<div class="alert alert-danger alert-dismissible fade show"><i class="bi bi-exclamation-triangle me-1"></i>' + error.message + '<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>';
+      })
+      .finally(() => {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-plus-lg me-1"></i> Add Movie';
+      });
+    });
+  }
 });
