@@ -30,23 +30,42 @@
       <% movies.forEach(movie => { %>
         <div class="col-md-4 col-lg-3">
           <div class="card movie-card h-100">
-            <% if (movie.has_poster) { %>
-              <img src="/movie/<%= movie.id %>/poster" class="card-img-top movie-poster" alt="<%= movie.title %>">
-            <% } else if (movie.poster_filename) { %>
-              <img src="/uploads/posters/<%= movie.poster_filename %>" class="card-img-top movie-poster" alt="<%= movie.title %>">
-            <% } else { %>
-              <div class="card-img-top movie-poster d-flex align-items-center justify-content-center bg-secondary">
-                <i class="bi bi-film text-white" style="font-size: 3rem;"></i>
-              </div>
-            <% } %>
-            <div class="card-body">
+            <% const posterUrl = movie.has_poster ? `/movie/${movie.id}/poster` : movie.poster_filename ? `/uploads/posters/${movie.poster_filename}` : ''; %>
+            <div class="ratio ratio-16x9 bg-black">
+              <% if (movie.video_type === 'embed' && movie.player_url) { %>
+                <iframe src="<%= movie.player_url %>" title="Watch <%= movie.title %>" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+              <% } else if (movie.video_type === 'video' && movie.player_url) { %>
+                <video controls preload="none" playsinline <% if (posterUrl) { %>poster="<%= posterUrl %>"<% } %>>
+                  <source src="<%= movie.player_url %>">
+                  Your browser does not support the video tag.
+                </video>
+              <% } else if (posterUrl) { %>
+                <img src="<%= posterUrl %>" class="movie-poster" alt="<%= movie.title %>">
+              <% } else { %>
+                <div class="d-flex align-items-center justify-content-center bg-secondary">
+                  <i class="bi bi-film text-white" style="font-size: 3rem;"></i>
+                </div>
+              <% } %>
+            </div>
+            <div class="card-body d-flex flex-column">
               <h5 class="card-title text-truncate"><%= movie.title %></h5>
               <% if (movie.description) { %>
                 <p class="card-text text-muted small"><%= movie.description.substring(0, 80) %><% if (movie.description.length > 80) { %>...<% } %></p>
               <% } %>
-              <a href="/movie/<%= movie.id %>" class="btn btn-primary btn-sm w-100">
-                <i class="bi bi-eye me-1"></i> View Movie
-              </a>
+              <div class="d-grid gap-2 mt-auto">
+                <% if (movie.download_url) { %>
+                  <a href="<%= movie.download_url %>" class="btn btn-success btn-sm" download>
+                    <i class="bi bi-download me-1"></i>Download
+                  </a>
+                <% } else if (movie.source_url) { %>
+                  <a href="<%= movie.source_url %>" class="btn btn-outline-success btn-sm" target="_blank" rel="noopener noreferrer">
+                    <i class="bi bi-box-arrow-up-right me-1"></i>Open on YouTube
+                  </a>
+                <% } %>
+                <a href="/movie/<%= movie.id %>" class="btn btn-primary btn-sm">
+                  <i class="bi bi-chat-dots me-1"></i>Details &amp; Comments
+                </a>
+              </div>
             </div>
           </div>
         </div>

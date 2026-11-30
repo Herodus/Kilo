@@ -6,6 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const { initDB, query, execute } = require('./database/init');
+const { getVideoLinks } = require('./video-links');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -73,6 +74,7 @@ app.get('/', async (req, res) => {
       FROM movies ORDER BY uploaded_at DESC
     `);
   }
+  movies = movies.map(movie => ({ ...movie, ...getVideoLinks(movie.video_url) }));
   res.render('index', { movies, search, title: 'Kilo MOVIES' });
 });
 
