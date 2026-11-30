@@ -91,12 +91,12 @@ document.addEventListener('DOMContentLoaded', function() {
       e.preventDefault();
       
       const title = document.getElementById('title').value.trim();
-      const videoUrl = document.getElementById('videoUrl').value.trim();
+      const videoFile = document.getElementById('videoFile').files[0];
       const alertDiv = document.getElementById('addMovieAlert');
       const btn = document.getElementById('addMovieBtn');
 
-      if (!title || !videoUrl) {
-        alertDiv.innerHTML = '<div class="alert alert-danger alert-dismissible fade show"><i class="bi bi-exclamation-triangle me-1"></i>Title and Video URL are required.<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>';
+      if (!title || !videoFile) {
+        alertDiv.innerHTML = '<div class="alert alert-danger alert-dismissible fade show"><i class="bi bi-exclamation-triangle me-1"></i>Movie title and video file are required.<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>';
         return;
       }
 

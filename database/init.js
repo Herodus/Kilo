@@ -20,6 +20,7 @@ async function initDB() {
           title TEXT NOT NULL,
           description TEXT,
           video_url TEXT,
+          poster_url TEXT,
           poster_filename TEXT,
           poster_data BYTEA,
           poster_mime_type TEXT,
@@ -27,6 +28,7 @@ async function initDB() {
         )
       `);
       await pgPool.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS video_url TEXT');
+      await pgPool.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS poster_url TEXT');
       await pgPool.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS poster_data BYTEA');
       await pgPool.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS poster_mime_type TEXT');
 
@@ -78,6 +80,7 @@ async function initDB() {
       title TEXT NOT NULL,
       description TEXT,
       video_url TEXT,
+      poster_url TEXT,
       poster_filename TEXT,
       poster_data BLOB,
       poster_mime_type TEXT,
@@ -88,6 +91,9 @@ async function initDB() {
   const movieColumns = db.exec('PRAGMA table_info(movies)')[0].values.map(column => column[1]);
   if (!movieColumns.includes('video_url')) {
     db.run('ALTER TABLE movies ADD COLUMN video_url TEXT');
+  }
+  if (!movieColumns.includes('poster_url')) {
+    db.run('ALTER TABLE movies ADD COLUMN poster_url TEXT');
   }
   if (movieColumns.includes('filename')) {
     db.run('UPDATE movies SET video_url = filename WHERE filename IS NOT NULL AND video_url IS NULL');

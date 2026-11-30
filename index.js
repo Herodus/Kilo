@@ -4,9 +4,12 @@ const session = require('express-session');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { initDB, query, execute } = require('./database/init');
 const { getVideoLinks } = require('./video-links');
+const { uploadFileToStorage, removeStorageObject } = require('./storage');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -33,21 +36,39 @@ app.use(session({
   cookie: { maxAge: 24 * 60 * 60 * 1000 }
 }));
 
-// Multer storage
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB for poster only
-  fileFilter: (req, file, cb) => {
-    const allowedImage = /jpg|jpeg|png|gif|webp/;
-    const ext = path.extname(file.originalname).toLowerCase().slice(1);
+// Temporary upload staging; files are removed after they reach Supabase Storage.
+const uploadTempDir = path.join(os.tmpdir(), 'kilo-movies-uploads');
+fs.mkdirSync(uploadTempDir, { recursive: true });
 
-    if (file.fieldname === 'poster' && allowedImage.test(ext)) {
+const MAX_VIDEO_UPLOAD_SIZE = 3000 * 1024 * 1024;
+const MAX_POSTER_UPLOAD_SIZE = 5 * 1024 * 1024;
+const VIDEO_EXTENSIONS = new Set(['.mp4', '.webm', '.ogg', '.ogv', '.mov', '.avi', '.mkv']);
+const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp']);
+
+// Multer stages files temporarily so large videos can be streamed to Supabase.
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: uploadTempDir,
+    filename: (req, file, cb) => cb(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`)
+  }),
+  limits: { fileSize: MAX_VIDEO_UPLOAD_SIZE, files: 2 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase().slice(1);
+    const extension = `.${ext}`;
+
+    if ((file.fieldname === 'video' && VIDEO_EXTENSIONS.has(extension)) ||
+        (file.fieldname === 'poster' && IMAGE_EXTENSIONS.has(extension))) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type'));
+      cb(new Error('Choose a supported video file and an optional JPG, PNG, GIF, or WEBP poster.'));
     }
   }
 });
+
+async function cleanupUploadFiles(files) {
+  const filePaths = Object.values(files || {}).flat().map(file => file.path);
+  await Promise.all(filePaths.map(filePath => fs.promises.unlink(filePath).catch(() => {})));
+}
 
 // Admin middleware
 function requireAdmin(req, res, next) {
@@ -63,14 +84,14 @@ app.get('/', async (req, res) => {
   let movies;
   if (search.trim()) {
     movies = await query(`
-      SELECT id, title, description, video_url, poster_filename,
-        poster_mime_type IS NOT NULL AS has_poster, uploaded_at
+      SELECT id, title, description, video_url, poster_url, poster_filename,
+        (poster_url IS NOT NULL OR poster_mime_type IS NOT NULL OR poster_filename IS NOT NULL) AS has_poster, uploaded_at
       FROM movies WHERE LOWER(title) LIKE LOWER(?) ORDER BY uploaded_at DESC
     `, [`%${search}%`]);
   } else {
     movies = await query(`
-      SELECT id, title, description, video_url, poster_filename,
-        poster_mime_type IS NOT NULL AS has_poster, uploaded_at
+      SELECT id, title, description, video_url, poster_url, poster_filename,
+        (poster_url IS NOT NULL OR poster_mime_type IS NOT NULL OR poster_filename IS NOT NULL) AS has_poster, uploaded_at
       FROM movies ORDER BY uploaded_at DESC
     `);
   }
@@ -82,8 +103,8 @@ app.get('/', async (req, res) => {
 app.get('/movie/:id', async (req, res) => {
   const movieId = req.params.id;
   const movies = await query(`
-    SELECT id, title, description, video_url, poster_filename,
-      poster_mime_type IS NOT NULL AS has_poster, uploaded_at
+    SELECT id, title, description, video_url, poster_url, poster_filename,
+      (poster_url IS NOT NULL OR poster_mime_type IS NOT NULL OR poster_filename IS NOT NULL) AS has_poster, uploaded_at
     FROM movies WHERE id = ?
   `, [movieId]);
   
@@ -99,10 +120,12 @@ app.get('/movie/:id', async (req, res) => {
 
 // Serve poster images stored in the database
 app.get('/movie/:id/poster', async (req, res) => {
-  const posters = await query('SELECT poster_data, poster_mime_type FROM movies WHERE id = ?', [req.params.id]);
-  if (posters.length === 0 || !posters[0].poster_data) {
+  const posters = await query('SELECT poster_url, poster_data, poster_mime_type FROM movies WHERE id = ?', [req.params.id]);
+  if (posters.length === 0) {
     return res.status(404).send('Poster not found');
   }
+  if (posters[0].poster_url) return res.redirect(posters[0].poster_url);
+  if (!posters[0].poster_data) return res.status(404).send('Poster not found');
 
   res.type(posters[0].poster_mime_type || 'application/octet-stream');
   res.send(Buffer.from(posters[0].poster_data));
@@ -150,35 +173,62 @@ app.get('/admin/logout', (req, res) => {
 // Admin dashboard
 app.get('/admin/dashboard', requireAdmin, async (req, res) => {
   const movies = await query(`
-    SELECT id, title, description, video_url, poster_filename,
-      poster_mime_type IS NOT NULL AS has_poster, uploaded_at
+    SELECT id, title, description, video_url, poster_url, poster_filename,
+      (poster_url IS NOT NULL OR poster_mime_type IS NOT NULL OR poster_filename IS NOT NULL) AS has_poster, uploaded_at
     FROM movies ORDER BY uploaded_at DESC
   `);
   res.render('admin/dashboard', { movies, title: 'Admin Dashboard - Kilo MOVIES' });
 });
 
-// Upload movie
-app.post('/admin/upload', requireAdmin, upload.single('poster'), async (req, res) => {
-  const { title, description, videoUrl } = req.body;
-  const posterFile = req.file;
+// Upload movie and optional poster to Supabase Storage.
+app.post('/admin/upload', requireAdmin, (req, res) => {
+  upload.fields([{ name: 'video', maxCount: 1 }, { name: 'poster', maxCount: 1 }])(req, res, async error => {
+    if (error) {
+      await cleanupUploadFiles(req.files);
+      const status = error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      return res.status(status).send(error.message);
+    }
 
-  if (!title || !videoUrl) {
-    return res.status(400).send('Title and video URL are required');
-  }
+    const uploadedPaths = [];
+    try {
+      const title = req.body.title && req.body.title.trim();
+      const description = req.body.description || '';
+      const videoFile = req.files.video && req.files.video[0];
+      const posterFile = req.files.poster && req.files.poster[0];
 
-  await execute(
-    'INSERT INTO movies (title, description, video_url, poster_filename, poster_data, poster_mime_type) VALUES (?, ?, ?, ?, ?, ?)',
-    [
-      title,
-      description || '',
-      videoUrl.trim(),
-      null,
-      posterFile ? posterFile.buffer : null,
-      posterFile ? posterFile.mimetype : null
-    ]
-  );
+      if (!title || !videoFile) {
+        return res.status(400).send('Movie title and video file are required.');
+      }
+      if (posterFile && posterFile.size > MAX_POSTER_UPLOAD_SIZE) {
+        return res.status(413).send('Poster images must be 5MB or smaller.');
+      }
 
-  res.redirect('/admin/dashboard');
+      const video = await uploadFileToStorage(videoFile, 'videos');
+      uploadedPaths.push(video.objectPath);
+
+      let posterUrl = null;
+      if (posterFile) {
+        const poster = await uploadFileToStorage(posterFile, 'posters');
+        uploadedPaths.push(poster.objectPath);
+        posterUrl = poster.publicUrl;
+      }
+
+      await execute(
+        'INSERT INTO movies (title, description, video_url, poster_url) VALUES (?, ?, ?, ?)',
+        [title, description, video.publicUrl, posterUrl]
+      );
+
+      return res.status(201).send('Movie added successfully.');
+    } catch (uploadError) {
+      await Promise.all(uploadedPaths.map(objectPath => removeStorageObject(objectPath).catch(() => {})));
+      console.error('Movie upload failed:', uploadError.message);
+      const errorMessage = uploadError.message || 'Movie upload failed. Check Supabase Storage settings and try again.';
+      const status = errorMessage.includes('Supabase Storage is not configured') ? 503 : 500;
+      return res.status(status).send(errorMessage);
+    } finally {
+      await cleanupUploadFiles(req.files);
+    }
+  });
 });
 
 // Delete movie

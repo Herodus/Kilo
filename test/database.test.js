@@ -44,8 +44,8 @@ test('movie records, comments, and poster bytes survive database reinitializatio
   await database.initDB();
   const poster = Buffer.from('persistent poster bytes');
   await database.execute(
-    'INSERT INTO movies (title, description, video_url, poster_data, poster_mime_type) VALUES (?, ?, ?, ?, ?)',
-    ['Persistence test', 'Test record', 'https://example.com/movie.mp4', poster, 'image/png']
+    'INSERT INTO movies (title, description, video_url, poster_url, poster_data, poster_mime_type) VALUES (?, ?, ?, ?, ?, ?)',
+    ['Persistence test', 'Test record', 'https://storage.example/movie.mp4', 'https://storage.example/poster.jpg', poster, 'image/png']
   );
   await database.execute(
     'INSERT INTO comments (movie_id, name, comment) VALUES (?, ?, ?)',
@@ -57,12 +57,14 @@ test('movie records, comments, and poster bytes survive database reinitializatio
   await database.initDB();
 
   const movies = await database.query(`
-    SELECT id, title, poster_data, poster_mime_type IS NOT NULL AS has_poster
+    SELECT id, title, video_url, poster_url, poster_data, poster_mime_type IS NOT NULL AS has_poster
     FROM movies WHERE title = ?
   `, ['Persistence test']);
   const comments = await database.query('SELECT comment FROM comments WHERE movie_id = ?', [movies[0].id]);
 
   assert.equal(movies.length, 1);
+  assert.equal(movies[0].video_url, 'https://storage.example/movie.mp4');
+  assert.equal(movies[0].poster_url, 'https://storage.example/poster.jpg');
   assert.equal(movies[0].has_poster, 1);
   assert.deepEqual(Buffer.from(movies[0].poster_data), poster);
   assert.equal(comments[0].comment, 'Still here after restart');

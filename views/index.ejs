@@ -30,7 +30,7 @@
       <% movies.forEach(movie => { %>
         <div class="col-md-4 col-lg-3">
           <div class="card movie-card h-100">
-            <% const posterUrl = movie.has_poster ? `/movie/${movie.id}/poster` : movie.poster_filename ? `/uploads/posters/${movie.poster_filename}` : ''; %>
+            <% const posterUrl = movie.poster_url || (movie.poster_filename ? `/uploads/posters/${movie.poster_filename}` : movie.has_poster ? `/movie/${movie.id}/poster` : ''); %>
             <div class="ratio ratio-16x9 bg-black">
               <% if (movie.video_type === 'embed' && movie.player_url) { %>
                 <iframe src="<%= movie.player_url %>" title="Watch <%= movie.title %>" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>

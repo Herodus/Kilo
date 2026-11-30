@@ -28,14 +28,14 @@
             <input type="text" class="form-control" id="description" name="description" placeholder="Short description">
           </div>
           <div class="col-md-12">
-            <label for="videoUrl" class="form-label">Video URL *</label>
-            <input type="url" class="form-control" id="videoUrl" name="videoUrl" placeholder="https://drive.google.com/file/d/... or https://cloudinary.com/... or YouTube URL" required>
-            <small class="text-muted">Paste a direct video link from Google Drive, Cloudinary, YouTube, or any hosted video URL</small>
+            <label for="videoFile" class="form-label">Video File *</label>
+            <input type="file" class="form-control" id="videoFile" name="video" accept="video/*,.mkv,.avi" required>
+            <small class="text-muted">Choose an MP4, WebM, OGG, MOV, AVI, or MKV video (max 3GB)</small>
           </div>
           <div class="col-md-6">
             <label for="poster" class="form-label">Poster Image</label>
             <input type="file" class="form-control" id="poster" name="poster" accept=".jpg,.jpeg,.png,.gif,.webp">
-            <small class="text-muted">JPG, PNG, GIF, WEBP (max 5MB, optional)</small>
+            <small class="text-muted">Choose a JPG, PNG, GIF, or WEBP image (max 5MB, optional)</small>
           </div>
           <div class="col-12">
             <button type="submit" class="btn btn-primary" id="addMovieBtn">
@@ -71,10 +71,12 @@
               <% movies.forEach(movie => { %>
                 <tr>
                   <td>
-                    <% if (movie.has_poster) { %>
-                      <img src="/movie/<%= movie.id %>/poster" alt="<%= movie.title %>" style="width: 50px; height: 75px; object-fit: cover; border-radius: 4px;">
+                    <% if (movie.poster_url) { %>
+                      <img src="<%= movie.poster_url %>" alt="<%= movie.title %>" style="width: 50px; height: 75px; object-fit: cover; border-radius: 4px;">
                     <% } else if (movie.poster_filename) { %>
                       <img src="/uploads/posters/<%= movie.poster_filename %>" alt="<%= movie.title %>" style="width: 50px; height: 75px; object-fit: cover; border-radius: 4px;">
+                    <% } else if (movie.has_poster) { %>
+                      <img src="/movie/<%= movie.id %>/poster" alt="<%= movie.title %>" style="width: 50px; height: 75px; object-fit: cover; border-radius: 4px;">
                     <% } else { %>
                       <div style="width: 50px; height: 75px; background: #555; border-radius: 4px; display: flex; align-items: center; justify-content: center;">
                         <i class="bi bi-film text-white"></i>
