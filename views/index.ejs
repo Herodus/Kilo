@@ -30,7 +30,9 @@
       <% movies.forEach(movie => { %>
         <div class="col-md-4 col-lg-3">
           <div class="card movie-card h-100">
-            <% if (movie.poster_filename) { %>
+            <% if (movie.has_poster) { %>
+              <img src="/movie/<%= movie.id %>/poster" class="card-img-top movie-poster" alt="<%= movie.title %>">
+            <% } else if (movie.poster_filename) { %>
               <img src="/uploads/posters/<%= movie.poster_filename %>" class="card-img-top movie-poster" alt="<%= movie.title %>">
             <% } else { %>
               <div class="card-img-top movie-poster d-flex align-items-center justify-content-center bg-secondary">

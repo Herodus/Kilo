@@ -74,7 +74,17 @@
 
     <!-- Sidebar -->
     <div class="col-lg-4">
-      <% if (movie.poster_filename) { %>
+      <% if (movie.has_poster) { %>
+        <div class="card">
+          <img src="/movie/<%= movie.id %>/poster" class="card-img-top" alt="<%= movie.title %>">
+          <div class="card-body">
+            <h5 class="card-title"><%= movie.title %></h5>
+            <p class="text-muted small">
+              <i class="bi bi-calendar me-1"></i>Added: <%= new Date(movie.uploaded_at).toLocaleDateString() %>
+            </p>
+          </div>
+        </div>
+      <% } else if (movie.poster_filename) { %>
         <div class="card">
           <img src="/uploads/posters/<%= movie.poster_filename %>" class="card-img-top" alt="<%= movie.title %>">
           <div class="card-body">

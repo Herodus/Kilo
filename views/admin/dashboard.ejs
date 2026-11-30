@@ -71,7 +71,9 @@
               <% movies.forEach(movie => { %>
                 <tr>
                   <td>
-                    <% if (movie.poster_filename) { %>
+                    <% if (movie.has_poster) { %>
+                      <img src="/movie/<%= movie.id %>/poster" alt="<%= movie.title %>" style="width: 50px; height: 75px; object-fit: cover; border-radius: 4px;">
+                    <% } else if (movie.poster_filename) { %>
                       <img src="/uploads/posters/<%= movie.poster_filename %>" alt="<%= movie.title %>" style="width: 50px; height: 75px; object-fit: cover; border-radius: 4px;">
                     <% } else { %>
                       <div style="width: 50px; height: 75px; background: #555; border-radius: 4px; display: flex; align-items: center; justify-content: center;">

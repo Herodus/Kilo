@@ -5,7 +5,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const bcrypt = require('bcryptjs');
-const { initDB, query, execute, getLastID, saveDB } = require('./database/init');
+const { initDB, query, execute } = require('./database/init');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -33,25 +33,8 @@ app.use(session({
 }));
 
 // Multer storage
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    let dest = 'uploads/';
-    if (file.fieldname === 'poster') {
-      dest = 'uploads/posters/';
-    }
-    if (!fs.existsSync(dest)) {
-      fs.mkdirSync(dest, { recursive: true });
-    }
-    cb(null, dest);
-  },
-  filename: (req, file, cb) => {
-    const uniqueName = Date.now() + '-' + path.extname(file.originalname);
-    cb(null, uniqueName);
-  }
-});
-
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB for poster only
   fileFilter: (req, file, cb) => {
     const allowedImage = /jpg|jpeg|png|gif|webp/;
@@ -78,9 +61,17 @@ app.get('/', async (req, res) => {
   const search = req.query.search || '';
   let movies;
   if (search.trim()) {
-    movies = query('SELECT * FROM movies WHERE title LIKE ? ORDER BY uploaded_at DESC', [`%${search}%`]);
+    movies = await query(`
+      SELECT id, title, description, video_url, poster_filename,
+        poster_mime_type IS NOT NULL AS has_poster, uploaded_at
+      FROM movies WHERE LOWER(title) LIKE LOWER(?) ORDER BY uploaded_at DESC
+    `, [`%${search}%`]);
   } else {
-    movies = query('SELECT * FROM movies ORDER BY uploaded_at DESC');
+    movies = await query(`
+      SELECT id, title, description, video_url, poster_filename,
+        poster_mime_type IS NOT NULL AS has_poster, uploaded_at
+      FROM movies ORDER BY uploaded_at DESC
+    `);
   }
   res.render('index', { movies, search, title: 'Kilo MOVIES' });
 });
@@ -88,16 +79,31 @@ app.get('/', async (req, res) => {
 // Movie detail page
 app.get('/movie/:id', async (req, res) => {
   const movieId = req.params.id;
-  const movies = query('SELECT * FROM movies WHERE id = ?', [movieId]);
+  const movies = await query(`
+    SELECT id, title, description, video_url, poster_filename,
+      poster_mime_type IS NOT NULL AS has_poster, uploaded_at
+    FROM movies WHERE id = ?
+  `, [movieId]);
   
   if (movies.length === 0) {
     return res.status(404).send('Movie not found');
   }
 
   const movie = movies[0];
-  const comments = query('SELECT * FROM comments WHERE movie_id = ? ORDER BY created_at DESC', [movieId]);
+  const comments = await query('SELECT * FROM comments WHERE movie_id = ? ORDER BY created_at DESC', [movieId]);
 
   res.render('movie', { movie, comments, title: movie.title + ' - Kilo MOVIES' });
+});
+
+// Serve poster images stored in the database
+app.get('/movie/:id/poster', async (req, res) => {
+  const posters = await query('SELECT poster_data, poster_mime_type FROM movies WHERE id = ?', [req.params.id]);
+  if (posters.length === 0 || !posters[0].poster_data) {
+    return res.status(404).send('Poster not found');
+  }
+
+  res.type(posters[0].poster_mime_type || 'application/octet-stream');
+  res.send(Buffer.from(posters[0].poster_data));
 });
 
 // Add comment
@@ -109,7 +115,7 @@ app.post('/movie/:id/comment', async (req, res) => {
     return res.status(400).send('Name and comment are required');
   }
 
-  execute('INSERT INTO comments (movie_id, name, comment) VALUES (?, ?, ?)', [movieId, name, comment]);
+  await execute('INSERT INTO comments (movie_id, name, comment) VALUES (?, ?, ?)', [movieId, name, comment]);
   res.redirect(`/movie/${movieId}`);
 });
 
@@ -141,7 +147,11 @@ app.get('/admin/logout', (req, res) => {
 
 // Admin dashboard
 app.get('/admin/dashboard', requireAdmin, async (req, res) => {
-  const movies = query('SELECT * FROM movies ORDER BY uploaded_at DESC');
+  const movies = await query(`
+    SELECT id, title, description, video_url, poster_filename,
+      poster_mime_type IS NOT NULL AS has_poster, uploaded_at
+    FROM movies ORDER BY uploaded_at DESC
+  `);
   res.render('admin/dashboard', { movies, title: 'Admin Dashboard - Kilo MOVIES' });
 });
 
@@ -154,11 +164,16 @@ app.post('/admin/upload', requireAdmin, upload.single('poster'), async (req, res
     return res.status(400).send('Title and video URL are required');
   }
 
-  const posterFilename = posterFile ? posterFile.filename : null;
-
-  execute(
-    'INSERT INTO movies (title, description, video_url, poster_filename) VALUES (?, ?, ?, ?)',
-    [title, description || '', videoUrl.trim(), posterFilename]
+  await execute(
+    'INSERT INTO movies (title, description, video_url, poster_filename, poster_data, poster_mime_type) VALUES (?, ?, ?, ?, ?, ?)',
+    [
+      title,
+      description || '',
+      videoUrl.trim(),
+      null,
+      posterFile ? posterFile.buffer : null,
+      posterFile ? posterFile.mimetype : null
+    ]
   );
 
   res.redirect('/admin/dashboard');
@@ -167,7 +182,7 @@ app.post('/admin/upload', requireAdmin, upload.single('poster'), async (req, res
 // Delete movie
 app.post('/admin/delete/:id', requireAdmin, async (req, res) => {
   const movieId = req.params.id;
-  const movies = query('SELECT * FROM movies WHERE id = ?', [movieId]);
+  const movies = await query('SELECT poster_filename FROM movies WHERE id = ?', [movieId]);
 
   if (movies.length > 0) {
     const movie = movies[0];
@@ -178,8 +193,8 @@ app.post('/admin/delete/:id', requireAdmin, async (req, res) => {
       if (fs.existsSync(posterPath)) fs.unlinkSync(posterPath);
     }
 
-    execute('DELETE FROM comments WHERE movie_id = ?', [movieId]);
-    execute('DELETE FROM movies WHERE id = ?', [movieId]);
+    await execute('DELETE FROM comments WHERE movie_id = ?', [movieId]);
+    await execute('DELETE FROM movies WHERE id = ?', [movieId]);
   }
 
   res.redirect('/admin/dashboard');
