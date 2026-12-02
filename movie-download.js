@@ -34,14 +34,35 @@ function getDownloadFilename(title, videoUrl) {
   return `${safeTitle || 'movie'}${safeExtension}`;
 }
 
+function getSupabaseObjectUrl(videoUrl, supabaseUrl, bucket, downloadFilename) {
+  const sourceUrl = new URL(videoUrl);
+  const objectPrefix = `/storage/v1/object/public/${encodeURIComponent(bucket)}/videos/`;
+  if (!sourceUrl.pathname.startsWith(objectPrefix)) {
+    throw new Error('Invalid Supabase video path.');
+  }
+  const objectPath = `videos/${sourceUrl.pathname.slice(objectPrefix.length)}`;
+  const pathSegments = objectPath.split('/').map(segment => decodeURIComponent(segment));
+
+  if (pathSegments.some(segment => !segment || segment === '.' || segment === '..')) {
+    throw new Error('Invalid Supabase video path.');
+  }
+
+  const storageUrl = new URL(supabaseUrl);
+  storageUrl.pathname = `/storage/v1/object/${encodeURIComponent(bucket)}/${pathSegments.map(encodeURIComponent).join('/')}`;
+  storageUrl.search = '';
+  storageUrl.searchParams.set('download', downloadFilename);
+  return storageUrl.href;
+}
+
 function createMovieDownloadHandler({
   query,
   fetchImpl = globalThis.fetch,
   supabaseUrl = process.env.SUPABASE_URL,
-  bucket = process.env.SUPABASE_STORAGE_BUCKET || 'kilo-movies'
+  bucket = process.env.SUPABASE_STORAGE_BUCKET || 'kilo-movies',
+  serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 }) {
   return (req, res) => {
-    downloadMovie({ req, res, query, fetchImpl, supabaseUrl, bucket }).catch(error => {
+    downloadMovie({ req, res, query, fetchImpl, supabaseUrl, bucket, serviceRoleKey }).catch(error => {
       if (res.headersSent) {
         res.destroy(error);
       } else {
@@ -51,7 +72,7 @@ function createMovieDownloadHandler({
   };
 }
 
-async function downloadMovie({ req, res, query, fetchImpl, supabaseUrl, bucket }) {
+async function downloadMovie({ req, res, query, fetchImpl, supabaseUrl, bucket, serviceRoleKey }) {
   const movies = await query('SELECT id, title, video_url FROM movies WHERE id = ?', [req.params.id]);
   if (movies.length === 0) return res.status(404).send('Movie not found.');
 
@@ -59,15 +80,24 @@ async function downloadMovie({ req, res, query, fetchImpl, supabaseUrl, bucket }
   const links = getVideoLinks(movie.video_url);
   if (!links.download_url) return res.status(404).send('A download is not available for this movie.');
 
-  if (!isSupabaseVideoUrl(movie.video_url, supabaseUrl, bucket)) {
+  const isSupabaseVideo = isSupabaseVideoUrl(movie.video_url, supabaseUrl, bucket);
+  if (!isSupabaseVideo) {
     return res.redirect(302, links.download_url);
   }
 
+  const filename = getDownloadFilename(movie.title, movie.video_url);
+  const upstreamUrl = serviceRoleKey
+    ? getSupabaseObjectUrl(movie.video_url, supabaseUrl, bucket, filename)
+    : movie.video_url;
   const headers = {};
   const range = req.get('range');
   const ifRange = req.get('if-range');
   if (range) headers.Range = range;
   if (ifRange) headers['If-Range'] = ifRange;
+  if (serviceRoleKey) {
+    headers.apikey = serviceRoleKey;
+    headers.Authorization = `Bearer ${serviceRoleKey}`;
+  }
 
   const controller = new AbortController();
   res.on('close', () => {
@@ -76,7 +106,7 @@ async function downloadMovie({ req, res, query, fetchImpl, supabaseUrl, bucket }
 
   let upstream;
   try {
-    upstream = await fetchImpl(movie.video_url, {
+    upstream = await fetchImpl(upstreamUrl, {
       headers,
       redirect: 'error',
       signal: controller.signal
@@ -96,7 +126,7 @@ async function downloadMovie({ req, res, query, fetchImpl, supabaseUrl, bucket }
   }
 
   res.status(upstream.status);
-  res.attachment(getDownloadFilename(movie.title, movie.video_url));
+  res.attachment(filename);
   res.setHeader('Content-Type', 'application/octet-stream');
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
@@ -109,4 +139,4 @@ async function downloadMovie({ req, res, query, fetchImpl, supabaseUrl, bucket }
   await pipeline(Readable.fromWeb(upstream.body), res);
 }
 
-module.exports = { createMovieDownloadHandler, getDownloadFilename, isSupabaseVideoUrl };
+module.exports = { createMovieDownloadHandler, getDownloadFilename, getSupabaseObjectUrl, isSupabaseVideoUrl };

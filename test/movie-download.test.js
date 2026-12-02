@@ -19,13 +19,14 @@ test('Supabase movie downloads stream as attachments and support byte ranges', a
   const handler = createMovieDownloadHandler({
     supabaseUrl: 'https://project-ref.supabase.co',
     bucket: 'kilo-movies',
+    serviceRoleKey: 'test-service-role-key',
     query: async () => [{
       id: 42,
       title: 'Sample Movie',
       video_url: 'https://project-ref.supabase.co/storage/v1/object/public/kilo-movies/videos/sample.mp4'
     }],
     fetchImpl: async (url, options) => {
-      assert.equal(url, 'https://project-ref.supabase.co/storage/v1/object/public/kilo-movies/videos/sample.mp4');
+      assert.equal(url, 'https://project-ref.supabase.co/storage/v1/object/kilo-movies/videos/sample.mp4?download=Sample_Movie.mp4');
       fetchOptions = options;
       return new Response(Buffer.from('part'), {
         status: 206,
@@ -51,9 +52,31 @@ test('Supabase movie downloads stream as attachments and support byte ranges', a
     assert.equal(response.headers.get('accept-ranges'), 'bytes');
     assert.equal(await response.text(), 'part');
     assert.equal(fetchOptions.headers.Range, 'bytes=0-3');
+    assert.equal(fetchOptions.headers.apikey, 'test-service-role-key');
+    assert.equal(fetchOptions.headers.Authorization, 'Bearer test-service-role-key');
   } finally {
     await server.close();
   }
+});
+
+test('Supabase video paths are converted to authenticated storage URLs safely', () => {
+  const { getSupabaseObjectUrl } = require('../movie-download');
+
+  assert.equal(
+    getSupabaseObjectUrl(
+      'https://project-ref.supabase.co/storage/v1/object/public/kilo-movies/videos/my%20movie.mp4',
+      'https://project-ref.supabase.co',
+      'kilo-movies',
+      'My_Movie.mp4'
+    ),
+    'https://project-ref.supabase.co/storage/v1/object/kilo-movies/videos/my%20movie.mp4?download=My_Movie.mp4'
+  );
+  assert.throws(() => getSupabaseObjectUrl(
+    'https://project-ref.supabase.co/storage/v1/object/public/kilo-movies/videos/%2e%2e/private.mp4',
+    'https://project-ref.supabase.co',
+    'kilo-movies',
+    'Movie.mp4'
+  ));
 });
 
 test('movies without a downloadable source do not trigger a file request', async () => {
