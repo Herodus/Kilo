@@ -53,3 +53,24 @@ test('home page renders inline playback and download controls for a Drive movie'
   assert.match(html, /href="\/movie\/7\/download"/);
   assert.match(html, /Download\s*<\/a>/);
 });
+
+test('home page sends Supabase movie downloads through the direct-download route', async () => {
+  const videoUrl = 'https://project-ref.supabase.co/storage/v1/object/public/kilo-movies/videos/sample.mp4';
+  const movie = {
+    id: 42,
+    title: 'Uploaded Movie',
+    description: '',
+    poster_filename: null,
+    has_poster: false,
+    ...getVideoLinks(videoUrl)
+  };
+  const html = await ejs.renderFile(path.join(__dirname, '..', 'views', 'index.ejs'), {
+    movies: [movie],
+    search: '',
+    title: 'Kilo MOVIES'
+  });
+
+  assert.match(html, /src="https:\/\/project-ref\.supabase\.co\/storage\/v1\/object\/public\/kilo-movies\/videos\/sample\.mp4"/);
+  assert.match(html, /href="\/movie\/42\/download"/);
+  assert.match(html, /Download\s*<\/a>/);
+});
