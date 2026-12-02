@@ -26,9 +26,15 @@
 
       <!-- Download / Watch Source Button -->
       <div class="mb-4">
-        <a href="<%= movie.video_url %>" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-lg">
-          <i class="bi bi-box-arrow-up-right me-2"></i>Open Video Source
-        </a>
+        <% if (movie.download_url) { %>
+          <a href="/movie/<%= movie.id %>/download" class="btn btn-success btn-lg">
+            <i class="bi bi-download me-2"></i>Download Movie
+          </a>
+        <% } else { %>
+          <a href="<%= movie.video_url %>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success btn-lg">
+            <i class="bi bi-box-arrow-up-right me-2"></i>Open Video Source
+          </a>
+        <% } %>
       </div>
 
       <!-- Comments Section -->

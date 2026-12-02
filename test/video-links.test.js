@@ -50,6 +50,6 @@ test('home page renders inline playback and download controls for a Drive movie'
   });
 
   assert.match(html, /src="https:\/\/drive\.google\.com\/file\/d\/abc123\/preview"/);
-  assert.match(html, /href="https:\/\/drive\.google\.com\/uc\?export=download/);
+  assert.match(html, /href="\/movie\/7\/download"/);
   assert.match(html, /Download\s*<\/a>/);
 });

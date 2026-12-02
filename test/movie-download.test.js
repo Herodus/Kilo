@@ -1,0 +1,75 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const { createMovieDownloadHandler } = require('../movie-download');
+
+async function startServer(handler) {
+  const app = express();
+  app.get('/movie/:id/download', handler);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+  };
+}
+
+test('Supabase movie downloads stream as attachments and support byte ranges', async () => {
+  let fetchOptions;
+  const handler = createMovieDownloadHandler({
+    supabaseUrl: 'https://project-ref.supabase.co',
+    bucket: 'kilo-movies',
+    query: async () => [{
+      id: 42,
+      title: 'Sample Movie',
+      video_url: 'https://project-ref.supabase.co/storage/v1/object/public/kilo-movies/videos/sample.mp4'
+    }],
+    fetchImpl: async (url, options) => {
+      assert.equal(url, 'https://project-ref.supabase.co/storage/v1/object/public/kilo-movies/videos/sample.mp4');
+      fetchOptions = options;
+      return new Response(Buffer.from('part'), {
+        status: 206,
+        headers: {
+          'accept-ranges': 'bytes',
+          'content-length': '4',
+          'content-range': 'bytes 0-3/10',
+          'content-type': 'video/mp4'
+        }
+      });
+    }
+  });
+  const server = await startServer(handler);
+
+  try {
+    const response = await fetch(`${server.url}/movie/42/download`, {
+      headers: { range: 'bytes=0-3' }
+    });
+
+    assert.equal(response.status, 206);
+    assert.match(response.headers.get('content-disposition'), /attachment;.*Sample_Movie\.mp4/);
+    assert.equal(response.headers.get('content-range'), 'bytes 0-3/10');
+    assert.equal(response.headers.get('accept-ranges'), 'bytes');
+    assert.equal(await response.text(), 'part');
+    assert.equal(fetchOptions.headers.Range, 'bytes=0-3');
+  } finally {
+    await server.close();
+  }
+});
+
+test('movies without a downloadable source do not trigger a file request', async () => {
+  let fetched = false;
+  const handler = createMovieDownloadHandler({
+    supabaseUrl: 'https://project-ref.supabase.co',
+    query: async () => [{ id: 9, title: 'YouTube Movie', video_url: 'https://youtu.be/abc123' }],
+    fetchImpl: async () => { fetched = true; }
+  });
+  const server = await startServer(handler);
+
+  try {
+    const response = await fetch(`${server.url}/movie/9/download`);
+    assert.equal(response.status, 404);
+    assert.equal(fetched, false);
+  } finally {
+    await server.close();
+  }
+});

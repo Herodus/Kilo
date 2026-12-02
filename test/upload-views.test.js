@@ -25,6 +25,7 @@ test('movie page renders the stored video and poster URLs', async () => {
       title: 'Uploaded Movie',
       description: '',
       video_url: videoUrl,
+      download_url: videoUrl,
       poster_url: posterUrl,
       has_poster: true,
       poster_filename: null,
@@ -35,5 +36,6 @@ test('movie page renders the stored video and poster URLs', async () => {
   });
 
   assert.match(html, new RegExp(`<source src="${videoUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}">`));
+  assert.match(html, /href="\/movie\/1\/download"/);
   assert.match(html, new RegExp(`<img src="${posterUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
 });

@@ -54,7 +54,7 @@
               <% } %>
               <div class="d-grid gap-2 mt-auto">
                 <% if (movie.download_url) { %>
-                  <a href="<%= movie.download_url %>" class="btn btn-success btn-sm" download>
+                  <a href="/movie/<%= movie.id %>/download" class="btn btn-success btn-sm">
                     <i class="bi bi-download me-1"></i>Download
                   </a>
                 <% } else if (movie.source_url) { %>

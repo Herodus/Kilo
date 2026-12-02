@@ -10,7 +10,7 @@ RUN npm ci --omit=dev
 COPY database ./database
 COPY public ./public
 COPY views ./views
-COPY index.js storage.js video-links.js ./
+COPY index.js movie-download.js storage.js video-links.js ./
 
 EXPOSE 10000
 

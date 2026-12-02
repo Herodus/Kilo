@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { initDB, query, execute } = require('./database/init');
 const { getVideoLinks } = require('./video-links');
+const { createMovieDownloadHandler } = require('./movie-download');
 const { uploadFileToStorage, removeStorageObject } = require('./storage');
 
 const app = express();
@@ -112,11 +113,14 @@ app.get('/movie/:id', async (req, res) => {
     return res.status(404).send('Movie not found');
   }
 
-  const movie = movies[0];
+  const movie = { ...movies[0], ...getVideoLinks(movies[0].video_url) };
   const comments = await query('SELECT * FROM comments WHERE movie_id = ? ORDER BY created_at DESC', [movieId]);
 
   res.render('movie', { movie, comments, title: movie.title + ' - Kilo MOVIES' });
 });
+
+// Stream Supabase videos with download headers; preserve legacy provider download links.
+app.get('/movie/:id/download', createMovieDownloadHandler({ query }));
 
 // Serve poster images stored in the database
 app.get('/movie/:id/poster', async (req, res) => {
